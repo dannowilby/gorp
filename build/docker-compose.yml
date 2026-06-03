@@ -1,0 +1,25 @@
+services:
+  gorp1:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile
+    image: gorp:latest
+    command: ["-config", "/app/config.docker.json", "-id", "0"]
+    ports:
+      - "4234:4234"
+      - "4235:4235"
+      - "4236:4236"
+
+  gorp2:
+    image: gorp:latest
+    command: ["-config", "/app/config.docker.json", "-id", "1"]
+    network_mode: "service:gorp1"
+    depends_on:
+      - gorp1
+
+  gorp3:
+    image: gorp:latest
+    command: ["-config", "/app/config.docker.json", "-id", "2"]
+    network_mode: "service:gorp1"
+    depends_on:
+      - gorp1
