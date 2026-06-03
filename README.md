@@ -1,22 +1,83 @@
-# gorp
-[![Go](https://github.com/dannowilby/gorp/actions/workflows/go.yml/badge.svg)](https://github.com/dannowilby/gorp/actions/workflows/go.yml)
+gorp
+===
 
-A Raft implementation [1]. Before I pivoted/focused the direction of this
-project, I wrote about the why, what, and how
-[here](https://medium.com/@dywilby/building-something-for-someone-you-love-b850111fb27a)
-and created video demo of it
-[here](https://www.youtube.com/watch?v=SxVlT8gQOqI).
+Gorp is a Raft [1] implementation built in Go. It includes all the essential features of a good Raft implementation: replication, config changes, status tracking, and more. A blog post going into detail about the development and more personal motivations can be found [here](https://medium.com/@dywilby/building-something-for-someone-you-love-b850111fb27a).
 
-## Getting started
-These docs are still a heavy work in progress, so any ambiguities or depreciations will be updated shortly.
+> Previously this project contained an interface for uploading files, serving as a local file store for my family. Now this project is focused on just being an implementation of Raft. The latest release with the interface can be found [here](https://github.com/dannowilby/gorp/releases/tag/r1.0.0), and a demo of it has been posted to [YouTube](https://www.youtube.com/watch?v=SxVlT8gQOqI).
 
-### Starting a gorp cluster
-`config.local.json` is an example configuration file. The configuration file can
-be supplied to an instance on its startup by setting the `-config` flag. Specify
-all the members of the cluster in the configuration file.
+![Go](https://github.com/dannowilby/gorp/actions/workflows/go.yml/badge.svg)
 
-Another way to start a cluster is to individually execute the binary, and then
-send a configuration change request with your desired cluster members.
+## Running gorp
+
+### Quickstart
+Start a local cluster by running `cd build && docker compose up`. This starts three instances hosted on `localhost:4234`, `localhost:4235`, and `localhost:4236`.
+
+### Setting up your own cluster
+
+#### Define your cluster
+Copy `config.local.json` to `config.json`. This will be the master config list that each replica starts with to read its own attributes and to know where the other members are, edit accordingly.
+
+#### Start an instance
+Copy the built `gorp` binary and the master `config.json` to your target machine. Run gorp with the following command to specify its config and which replica in the config the machine is:
+`gorp -config=config.json -id=<which replica this machine should be>`.
+
+### Use it
+Query any machine in the cluster at its user/http endpoints.
+<details>
+  <summary>API endpoints</summary>
+
+---
+
+__POST /api__
+
+Submit a new log entry (write, update, delete) to the cluster.
+  
+Request body:
+```json  
+  {
+      "type": "data",
+      "message": {
+        "path": "<path to file on server>",
+        "blob": "<binary data>",
+        "operation": "<write | update | delete>"
+      }
+  }
+```
+
+Response (200):
+```json
+  {
+    "hash": "abc123...",
+    "timestamp": "2024-01-01T00:00:00.000000000Z"
+  }
+```
+
+__GET /status?hash=`<hash>`__
+
+Poll for the status of a previously submitted log entry.
+
+Response (200):
+```json
+{ "status": "<success|pending|failed>", "hash": "abc123..." }
+```
+
+__GET /file?path=`<path>`__
+
+Read a file from the committed state machine.
+
+Response (200):` <binary data>`
+
+Response (404): "File not found."
+
+__GET /files__
+
+List all files in the data directory.
+
+Response (200):
+```json
+["docs/hello.txt", "docs/world.txt"]
+```
+</details>
 
 ## Implemented features
 - [x] **Message appending** - follower replicas need to be able to add new
@@ -35,17 +96,9 @@ send a configuration change request with your desired cluster members.
   partionability; this means that a message's status needs to be tracked by the
   user for success, in this project's case using unique hashes
 
-## The future of this project
-The project is being pivoted! The photo store and raft protocol implementation
-is being decoupled. This repo will just be the protocol, and more effort is
-being put into the following areas:
-1. Logging - adding debug information for appending messages, elections, etc...
-2. Snapshotting - compressing and clearing the in-memory log
-3. Comparisons to existing implementations - time to detect and recover a
-   crashed leader (comparing to the raft paper), queries per second (comparing
-   to etcd), etc...
-4. Full-system testing - running clusters under particular conditions and
-   automatically verifying correct behavior
+## Roadmap
+- [ ] **Architecture overhaul** - the current implementation uses a state machine pattern with separate definitions for each candidate, follower, and leader state. Actor-based architectures are more naturally expressed in Go and would allow for the removal of a decent amount of escape-hatching code that allows the state machine pattern to work here. 
+- [ ] **Enhanced observability** - logs are currently piped to standard output. This solution works on small scales, but as the cluster grows, traces, logs, and metrics would better be analyzed through OTel-based obversation.
 
 ## References
 
